@@ -176,9 +176,16 @@ if __name__ == "__main__":
     p.add_argument('--learning_rate', type=float, default=1e-3, help='Learning rate.')
     p.add_argument('--num_epochs', type=int, default=20, help='Number of epochs.')
     p.add_argument('--device', type=str, default='gpu', help='Choose the device: "gpu" or "cpu"')
+    p.add_argument('--overwrite', action='store_true', help='Overwrite existing log directory if it exists')
     opt = p.parse_args()
     
-    assert not (os.path.isdir(opt.log_dir)), 'The folder log_dir already exists, remove it or change it'
+    if os.path.isdir(opt.log_dir):
+        if opt.overwrite:
+            import shutil
+            shutil.rmtree(opt.log_dir)
+            print(f'Existing log directory "{opt.log_dir}" removed.')
+        else:
+            raise AssertionError(f'The folder log_dir "{opt.log_dir}" already exists. Use --overwrite to replace it or specify a different --log_dir')
     
     
     # Select device

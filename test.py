@@ -38,6 +38,7 @@ if __name__ == "__main__":
     p.add_argument('--log_dir', type=str, default='image_classification_ConvNet', help='Name of the folder to load the model.')
     p.add_argument('--checkpoint', type=str, default='checkpoint_18_best.pth',help='Checkpoint path')
     p.add_argument('--device', type=str, default='gpu', help='Choose the device: "gpu" or "cpu"')
+    p.add_argument('--classes_dir', type=str, default='seg_test', help='Directory to read class names from (uses default classes if not found)')
     opt = p.parse_args()
     
     assert os.path.isdir(opt.log_dir), 'The folder log_dir does not exists'
@@ -55,7 +56,19 @@ if __name__ == "__main__":
             print('Device assigned: CPU\n')
             
             
-    classes = os.listdir("seg_test")
+    DEFAULT_CLASSES = ['buildings', 'forest', 'glacier', 'mountain', 'sea', 'street']
+    
+    if os.path.isdir(opt.classes_dir):
+        classes = sorted([d for d in os.listdir(opt.classes_dir) if os.path.isdir(os.path.join(opt.classes_dir, d))])
+        if not classes:
+            print(f"Warning: No subdirectories found in {opt.classes_dir}, using default classes")
+            classes = DEFAULT_CLASSES
+        else:
+            print(f"Classes loaded from {opt.classes_dir}: {classes}")
+    else:
+        print(f"Warning: {opt.classes_dir} directory not found, using default classes")
+        classes = DEFAULT_CLASSES
+    
     images = os.listdir(opt.dataset_pred)
     num_images = len(images)
     
