@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  # 推理 API 服务
+  api:
+    build: .
+    container_name: image_classification_api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./image_classification_ConvNet:/app/image_classification_ConvNet:ro
+    command: uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+    networks:
+      - image_classification_network
+
+  # 训练服务
+  train:
+    build: .
+    container_name: image_classification_train
+    volumes:
+      - ./seg_train:/app/seg_train:ro
+      - ./seg_test:/app/seg_test:ro
+      - .:/app
+    command: python train_wrapper.py --device cpu --batch_size 32 --num_epochs 20
+    networks:
+      - image_classification_network
+
+  # 测试服务
+  test:
+    build: .
+    container_name: image_classification_test
+    volumes:
+      - ./seg_pred:/app/seg_pred:ro
+      - ./image_classification_ConvNet:/app/image_classification_ConvNet:ro
+    command: python test.py --device cpu
+    networks:
+      - image_classification_network
+
+networks:
+  image_classification_network:
+    driver: bridge
