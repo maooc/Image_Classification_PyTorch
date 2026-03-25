@@ -1,0 +1,109 @@
+version: '3.8'
+
+services:
+  # 推理 API 服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: image-classification-api
+    ports:
+      - "8000:8000"
+    volumes:
+      # 挂载模型检查点目录
+      - ./image_classification_ConvNet/checkpoints:/app/image_classification_ConvNet/checkpoints:ro
+      # 可选：挂载测试图像目录
+      - ./seg_pred:/app/seg_pred:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # 训练服务（可选，运行训练任务）
+  # 注意：train.py 要求 log_dir 目录不存在，所以使用不同的输出目录
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: image-classification-train
+    volumes:
+      # 挂载数据集目录
+      - ./seg_train:/app/seg_train:ro
+      - ./seg_test:/app/seg_test:ro
+      # 挂载输出目录到父目录，让脚本创建子目录
+      - ./training_outputs:/app/training_outputs
+    environment:
+      - PYTHONUNBUFFERED=1
+    # 覆盖默认命令，运行训练脚本
+    # 使用 timestamp 作为子目录名，确保每次运行目录都不存在
+    command: >
+      sh -c "
+        TIMESTAMP=$$(date +%Y%m%d_%H%M%S) &&
+        LOG_DIR=training_outputs/train_$${TIMESTAMP} &&
+        echo \"Training will save to: $${LOG_DIR}\" &&
+        python train.py
+        --dataset_train seg_train
+        --dataset_val seg_test
+        --log_dir $${LOG_DIR}
+        --batch_size 64
+        --learning_rate 0.001
+        --num_epochs 20
+        --device cpu
+      "
+    # 训练服务默认不自动启动
+    profiles:
+      - training
+
+  # 测试/推理服务（批量预测）
+  # 注意：test.py 要求 log_dir 目录必须存在，且需要 seg_test 获取类别、seg_pred 作为输入
+  predict:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: image-classification-predict
+    volumes:
+      # 挂载模型目录（必须存在）
+      - ./image_classification_ConvNet:/app/image_classification_ConvNet:ro
+      # 挂载测试数据集（用于获取类别列表）
+      - ./seg_test:/app/seg_test:ro
+      # 挂载预测输入图像
+      - ./seg_pred:/app/seg_pred:ro
+      # 挂载输出目录（用于保存 predictions.json）
+      - ./prediction_outputs:/app/prediction_outputs
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: >
+      sh -c "
+        echo \"Checking required directories...\" &&
+        if [ ! -d /app/image_classification_ConvNet/checkpoints ]; then
+          echo \"Error: image_classification_ConvNet/checkpoints directory not found\" &&
+          exit 1
+        fi &&
+        if [ ! -d /app/seg_test ]; then
+          echo \"Error: seg_test directory not found\" &&
+          exit 1
+        fi &&
+        if [ ! -d /app/seg_pred ]; then
+          echo \"Error: seg_pred directory not found\" &&
+          exit 1
+        fi &&
+        echo \"Found checkpoints:\" &&
+        ls -la /app/image_classification_ConvNet/checkpoints/ &&
+        echo \"Found classes from seg_test:\" &&
+        ls /app/seg_test/ &&
+        echo \"Found prediction images:\" &&
+        ls /app/seg_pred/ | head -10 &&
+        python test.py
+        --dataset_pred seg_pred
+        --log_dir image_classification_ConvNet
+        --checkpoint checkpoint_18_best.pth
+        --device cpu &&
+        cp /app/image_classification_ConvNet/predictions.json /app/prediction_outputs/
+      "
+    profiles:
+      - prediction
