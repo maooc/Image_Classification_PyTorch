@@ -1,0 +1,9 @@
+torch==2.1.0+cpu
+torchvision==0.16.0+cpu
+numpy==1.26.2
+Pillow==10.1.0
+matplotlib==3.8.2
+configargparse==1.7
+fastapi==0.104.1
+uvicorn==0.24.0
+python-multipart==0.0.6

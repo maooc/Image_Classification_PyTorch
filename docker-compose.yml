@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: image-classification-train
+    volumes:
+      - ./seg_train:/app/seg_train:ro
+      - ./seg_test:/app/seg_test:ro
+      - ./image_classification_ConvNet:/app/image_classification_ConvNet
+    command: python train.py --device cpu --num_epochs 20 --batch_size 128 --learning_rate 0.001 --overwrite
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: image-classification-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./image_classification_ConvNet:/app/image_classification_ConvNet:ro
+    command: uvicorn app:app --host 0.0.0.0 --port 8000
+    environment:
+      - MODEL_PATH=image_classification_ConvNet/checkpoints/checkpoint_18_best.pth
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
